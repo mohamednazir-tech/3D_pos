@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>AR Menu · The Kodai Heaven</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" />
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: #0f0f1a;
+            color: #e2e8f0;
+            min-height: 100vh;
+        }
+        .container { max-width: 1200px; margin: 0 auto; padding: 1rem; }
+
+        h1 {
+            font-size: 1.5rem;
+            background: linear-gradient(135deg, #a78bfa, #6366f1);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .category-card {
+            flex-shrink: 0;
+            padding: 0.5rem 1.2rem;
+            border-radius: 30px;
+            border: 1px solid rgba(255,255,255,0.05);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .category-card.active { background: rgba(167,139,250,0.15); border-color: rgba(167,139,250,0.3); }
+        .category-card.active i { color: #a78bfa; }
+        .category-card.active span { color: #e2e8f0; }
+        .category-card i { color: #94a3b8; margin-right: 0.5rem; }
+        .category-card span { color: #94a3b8; font-size: 0.9rem; }
+
+        .menu-item {
+            background: rgba(255,255,255,0.03);
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid rgba(255,255,255,0.05);
+            transition: all 0.2s;
+        }
+        .menu-item:hover { transform: translateY(-4px); border-color: rgba(167,139,250,0.2); }
+        .menu-item-image { width: 100%; height: 200px; object-fit: cover; cursor: pointer; }
+        .menu-item-details { padding: 1rem; }
+        .menu-item-name { font-weight: 600; font-size: 1.1rem; margin-bottom: 0.3rem; }
+        .menu-item-price { color: #a78bfa; font-weight: 700; font-size: 1.2rem; }
+        .menu-item-description { color: #94a3b8; font-size: 0.85rem; margin-top: 0.3rem; }
+        .menu-item-badge { margin-top: 0.5rem; color: #818cf8; font-size: 0.75rem; }
+
+        .menu-item-actions { display: flex; gap: 0.5rem; margin-top: 0.8rem; }
+        .menu-item-actions button {
+            flex: 1; border: none; border-radius: 8px; padding: 0.5rem 0.6rem;
+            font-size: 0.8rem; font-weight: 600; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; gap: 0.35rem;
+            transition: all 0.2s;
+        }
+        .btn-ar {
+            background: linear-gradient(135deg, rgba(167,139,250,0.2), rgba(99,102,241,0.2));
+            color: #c4b5fd;
+            border: 1px solid rgba(167,139,250,0.35) !important;
+        }
+        .btn-ar:hover { background: linear-gradient(135deg, rgba(167,139,250,0.3), rgba(99,102,241,0.3)); }
+
+        /* Loading & Error states */
+        .loading-state { text-align: center; padding: 3rem; }
+        .loading-state i { font-size: 2rem; color: #a78bfa; }
+        .loading-state p { margin-top: 1rem; color: #94a3b8; }
+
+        .error-state {
+            display: none; text-align: center; padding: 3rem;
+            background: rgba(239,68,68,0.1); border-radius: 12px;
+            border: 1px solid rgba(239,68,68,0.2);
+        }
+        .error-state .error-icon { font-size: 2rem; color: #ef4444; margin-bottom: 1rem; }
+        .error-state p { color: #94a3b8; }
+
+        #categories {
+            display: flex; gap: 0.8rem; padding: 1.5rem 0;
+            overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none;
+        }
+        #categories::-webkit-scrollbar { display: none; }
+
+        #menuItems {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 1.5rem;
+            padding: 1rem 0;
+        }
+
+        .header {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 1rem 0; border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+        .header .subtitle { font-size: 0.8rem; color: #94a3b8; }
+        .header .status {
+            background: rgba(167,139,250,0.1); padding: 0.3rem 1rem; border-radius: 20px;
+            border: 1px solid rgba(167,139,250,0.2); color: #a78bfa; font-size: 0.8rem;
+        }
+
+        .empty-state { grid-column: 1/-1; text-align: center; padding: 2rem; color: #94a3b8; }
+        .empty-state i { font-size: 2rem; color: #a78bfa; display: block; margin-bottom: 1rem; }
+
+        /* =====================================================
+           AR CAROUSEL — live camera feed + swipeable 3D overlay
+           ===================================================== */
+        #arCarousel {
+            display: none;
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: #000;
+            z-index: 1100;
+            overflow: hidden;
+            touch-action: none;
+        }
+        #arVideo {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            object-fit: cover;
+            z-index: 1;
+        }
+        #arCanvas {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: 2;
+            touch-action: none;
+        }
+
+        .ar-topbar {
+            position: absolute;
+            top: 1rem; left: 1rem; right: 1rem;
+            display: flex; align-items: center; justify-content: space-between;
+            z-index: 10;
+        }
+        .ar-item-title {
+            background: rgba(15,15,26,0.85);
+            padding: 0.5rem 1.2rem;
+            border-radius: 30px;
+            border: 1px solid rgba(167,139,250,0.3);
+            font-weight: 600;
+            font-size: 0.9rem;
+            max-width: 65%;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .ar-item-title i { color: #a78bfa; margin-right: 0.4rem; }
+        .ar-close-btn {
+            background: rgba(239,68,68,0.2);
+            border: 1px solid rgba(239,68,68,0.3);
+            color: #ef4444;
+            padding: 0.6rem 0.9rem;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            flex-shrink: 0;
+        }
+        .ar-close-btn:hover { background: rgba(239,68,68,0.35); }
+
+        .ar-nav-btn {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            background: rgba(15,15,26,0.7);
+            border: 1px solid rgba(167,139,250,0.35);
+            color: #a78bfa;
+            width: 46px; height: 46px;
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.1rem;
+            cursor: pointer;
+            z-index: 10;
+        }
+        .ar-nav-btn:hover { background: rgba(167,139,250,0.2); }
+        #arPrevBtn { left: 1rem; }
+        #arNextBtn { right: 1rem; }
+
+        .ar-bottombar {
+            position: absolute;
+            bottom: 1.5rem;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.9rem;
+            z-index: 10;
+        }
+        .ar-dots { display: flex; gap: 0.4rem; }
+        .ar-dot {
+            width: 7px; height: 7px;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.3);
+            transition: all 0.2s;
+        }
+        .ar-dot.active { background: #a78bfa; width: 20px; border-radius: 4px; }
+
+        .ar-hint {
+            background: rgba(15,15,26,0.8);
+            color: #94a3b8;
+            font-size: 0.75rem;
+            padding: 0.4rem 1rem;
+            border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.08);
+        }
+
+        .ar-loading, .ar-error {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            z-index: 10;
+            display: none;
+        }
+        .ar-loading i, .ar-error i { font-size: 2rem; color: #a78bfa; }
+        .ar-error i { color: #ef4444; }
+        .ar-loading p, .ar-error p { margin-top: 0.8rem; color: #cbd5e1; font-size: 0.9rem; max-width: 260px; }
+        .ar-error button {
+            margin-top: 1rem;
+            background: rgba(167,139,250,0.2);
+            border: 1px solid rgba(167,139,250,0.35);
+            color: #e2e8f0;
+            padding: 0.5rem 1.2rem;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div>
+                <h1><i class="fas fa-cube" style="color:#a78bfa; -webkit-text-fill-color:initial;"></i> AR Menu</h1>
+                <div class="subtitle">The Kodai Heaven · 3D Experience</div>
+            </div>
+            <div class="status"><i class="fas fa-utensils"></i> Live</div>
+        </div>
+
+        <div id="loading" class="loading-state">
+            <i class="fas fa-spinner fa-spin"></i>
+            <p>Loading menu...</p>
+        </div>
+
+        <div id="error" class="error-state">
+            <div class="error-icon"><i class="fas fa-exclamation-triangle"></i></div>
+            <p>Could not load menu. Please try again.</p>
+        </div>
+
+        <div id="categories"></div>
+        <div id="menuItems"></div>
+    </div>
+
+    <!-- AR Carousel: live camera behind, swipeable 3D models on top -->
+    <div id="arCarousel">
+        <video id="arVideo" autoplay playsinline muted></video>
+        <canvas id="arCanvas"></canvas>
+
+        <div class="ar-topbar">
+            <div class="ar-item-title" id="arItemTitle"><i class="fas fa-cube"></i> Loading...</div>
+            <button class="ar-close-btn" id="arCloseBtn"><i class="fas fa-times"></i> Close</button>
+        </div>
+
+        <button class="ar-nav-btn" id="arPrevBtn"><i class="fas fa-chevron-left"></i></button>
+        <button class="ar-nav-btn" id="arNextBtn"><i class="fas fa-chevron-right"></i></button>
+
+        <div class="ar-bottombar">
+            <div class="ar-hint">Swipe or use arrows to browse · drag to rotate</div>
+            <div class="ar-dots" id="arDots"></div>
+        </div>
+
+        <div class="ar-loading" id="arLoading">
+            <i class="fas fa-spinner fa-spin"></i>
+            <p>Starting camera…</p>
+        </div>
+
+        <div class="ar-error" id="arError">
+            <i class="fas fa-video-slash"></i>
+            <p id="arErrorMsg">Camera access is needed for AR view.</p>
+            <button id="arRetryBtn">Try again</button>
+        </div>
+    </div>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+        // ---------- CONFIG ----------
+        const API_BASE = window.location.origin;
+        let menuItems = [];
+        let arItems = [];          // subset of menuItems that have a 3D model
+        let selectedCategory = 'all';
+        let currentArIndex = 0;
+
+        // DOM refs — page
+        const categoriesEl = document.getElementById('categories');
+        const menuItemsEl = document.getElementById('menuItems');
+        const loadingEl = document.getElementById('loading');
+        const errorEl = document.getElementById('error');
+
+        // DOM refs — AR carousel
+        const arCarouselEl = document.getElementById('arCarousel');
+        const arVideoEl = document.getElementById('arVideo');
+        const arCanvasEl = document.getElementById('arCanvas');
+        const arItemTitleEl = document.getElementById('arItemTitle');
+        const arCloseBtn = document.getElementById('arCloseBtn');
+        const arPrevBtn = document.getElementById('arPrevBtn');
+        const arNextBtn = document.getElementById('arNextBtn');
+        const arDotsEl = document.getElementById('arDots');
+        const arLoadingEl = document.getElementById('arLoading');
+        const arErrorEl = document.getElementById('arError');
+        const arErrorMsgEl = document.getElementById('arErrorMsg');
+        const arRetryBtn = document.getElementById('arRetryBtn');
+
+        // ---------- ICON MAP ----------
+        function getCategoryIcon(cat) {
+            const map = {
+                'all': 'fa-utensils', 'pizza': 'fa-pizza-slice', 'burger': 'fa-hamburger',
+                'drinks': 'fa-glass-martini-alt', 'desserts': 'fa-ice-cream',
+                'snacks': 'fa-french-fries', 'ice cream': 'fa-ice-cream',
+                'default': 'fa-utensil-spoon'
+            };
+            return map[cat?.toLowerCase()] || map['default'];
+        }
+
+        function resolveModelUrl(item) {
+            return item.model_3d_url.startsWith('http') ? item.model_3d_url : `${API_BASE}${item.model_3d_url}`;
+        }
+
+        // ---------- FETCH MENU ----------
+        async function loadMenu() {
+            try {
+                const res = await fetch(`${API_BASE}/api/public/menu`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                menuItems = await res.json();
+                arItems = menuItems.filter(i => i.model_3d_url);
+                if (loadingEl) loadingEl.style.display = 'none';
+                if (errorEl) errorEl.style.display = 'none';
+                renderCategories();
+                renderMenuItems();
+            } catch (err) {
+                console.error('loadMenu error:', err);
+                if (loadingEl) loadingEl.style.display = 'none';
+                if (errorEl) {
+                    errorEl.style.display = 'block';
+                    errorEl.innerHTML = `
+                        <div class="error-icon"><i class="fas fa-exclamation-triangle"></i></div>
+                        <p>Could not load menu. Please make sure the server is running at ${API_BASE}</p>
+                        <p style="font-size:0.8rem; margin-top:0.5rem; color:#64748b;">${err.message}</p>`;
+                }
+            }
+        }
+
+        // ---------- RENDER CATEGORIES ----------
+        function renderCategories() {
+            if (!categoriesEl) return;
+            const cats = ['all', ...new Set(menuItems.map(i => i.category).filter(Boolean))];
+            categoriesEl.innerHTML = cats.map(cat => {
+                const iconClass = getCategoryIcon(cat);
+                const isActive = selectedCategory === cat;
+                return `
+                    <div class="category-card ${isActive ? 'active' : ''}" data-cat="${cat}">
+                        <i class="fas ${iconClass}"></i>
+                        <span>${cat === 'all' ? 'All' : cat}</span>
+                    </div>`;
+            }).join('');
+
+            document.querySelectorAll('.category-card').forEach(el => {
+                el.addEventListener('click', function () {
+                    selectedCategory = this.dataset.cat;
+                    renderCategories();
+                    renderMenuItems();
+                });
+            });
+        }
+
+        // ---------- RENDER MENU ITEMS ----------
+        function renderMenuItems() {
+            if (!menuItemsEl) return;
+            const filtered = selectedCategory === 'all' ?
+                menuItems :
+                menuItems.filter(i => i.category?.toLowerCase() === selectedCategory.toLowerCase());
+
+            if (filtered.length === 0) {
+                menuItemsEl.innerHTML = `
+                    <div class="empty-state">
+                        <i class="fas fa-utensils"></i>
+                        No items in this category
+                    </div>`;
+                return;
+            }
+
+            menuItemsEl.innerHTML = filtered.map(item => `
+                <div class="menu-item" data-id="${item.id}">
+                    <img class="menu-item-image" src="${item.image_url || 'https://via.placeholder.com/300x300/1e2238/818cf8?text=🍽️'}"
+                         alt="${item.name}" onerror="this.src='https://via.placeholder.com/300x300/1e2238/818cf8?text=🍽️'">
+                    <div class="menu-item-details">
+                        <div class="menu-item-name">${item.name}</div>
+                        <div class="menu-item-price">₹${item.price}</div>
+                        <div class="menu-item-description">${item.description || ''}</div>
+                        ${item.model_3d_url ? `
+                            <div class="menu-item-badge"><i class="fas fa-cube"></i> 3D available</div>
+                            <div class="menu-item-actions">
+                                <button class="btn-ar" data-id="${item.id}">
+                                    <i class="fas fa-camera"></i> View in AR
+                                </button>
+                            </div>` : ''}
+                    </div>
+                </div>
+            `).join('');
+
+            document.querySelectorAll('.btn-ar').forEach(btn => {
+                btn.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    const id = parseInt(this.dataset.id);
+                    const idx = arItems.findIndex(i => i.id === id);
+                    if (idx >= 0) openArCarousel(idx);
+                });
+            });
+        }
+
+        // =========================================================
+        // ============  AR CAROUSEL (camera + Three.js)  =========
+        // =========================================================
+        let cameraStream = null;
+        let scene, camera3d, renderer, model;
+        let animationId = null;
+        let carouselActive = false;
+        const gltfLoader = new GLTFLoader();
+        const modelCache = new Map(); // url -> gltf.scene (cloned per use)
+
+        async function openArCarousel(startIndex) {
+            currentArIndex = startIndex;
+            arCarouselEl.style.display = 'block';
+            arErrorEl.style.display = 'none';
+            arLoadingEl.style.display = 'block';
+            arLoadingEl.querySelector('p').textContent = 'Starting camera…';
+
+            renderDots();
+
+            try {
+                cameraStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'environment' },
+                    audio: false
+                });
+                arVideoEl.srcObject = cameraStream;
+                await arVideoEl.play();
+
+                initThree();
+                carouselActive = true;
+                arLoadingEl.style.display = 'none';
+                animate();
+
+                await showArItem(currentArIndex);
+            } catch (err) {
+                console.error('Camera error:', err);
+                arLoadingEl.style.display = 'none';
+                arErrorEl.style.display = 'block';
+                arErrorMsgEl.textContent = err.name === 'NotAllowedError'
+                    ? 'Camera permission was denied. Please allow camera access and try again.'
+                    : 'Could not start the camera on this device/browser.';
+            }
+        }
+
+        function initThree() {
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+
+            scene = new THREE.Scene();
+            camera3d = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
+            camera3d.position.set(0, 1.2, 4);
+            camera3d.lookAt(0, 0, 0);
+
+            renderer = new THREE.WebGLRenderer({ canvas: arCanvasEl, antialias: true, alpha: true });
+            renderer.setSize(width, height);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.setClearColor(0x000000, 0); // transparent — camera video shows through
+
+            scene.add(new THREE.AmbientLight(0x404066, 0.8));
+            const mainLight = new THREE.DirectionalLight(0xffeedd, 1.6);
+            mainLight.position.set(3, 5, 4);
+            scene.add(mainLight);
+            const fillLight = new THREE.DirectionalLight(0x8888ff, 0.5);
+            fillLight.position.set(-3, 2, 3);
+            scene.add(fillLight);
+
+            window.addEventListener('resize', onResize);
+            enableDragRotate();
+            enableSwipe();
+        }
+
+        function onResize() {
+            if (!carouselActive || !camera3d || !renderer) return;
+            const w = window.innerWidth, h = window.innerHeight;
+            camera3d.aspect = w / h;
+            camera3d.updateProjectionMatrix();
+            renderer.setSize(w, h);
+        }
+
+        function animate() {
+            if (!carouselActive) return;
+            animationId = requestAnimationFrame(animate);
+            renderer.render(scene, camera3d);
+        }
+
+        async function showArItem(index) {
+            const item = arItems[index];
+            if (!item) return;
+            currentArIndex = index;
+
+            const icon = getCategoryIcon(item.category);
+            arItemTitleEl.innerHTML = `<i class="fas ${icon}"></i> ${item.name}`;
+            renderDots();
+
+            // remove current model
+            if (model) {
+                scene.remove(model);
+                model = null;
+            }
+
+            arLoadingEl.style.display = 'block';
+            arLoadingEl.querySelector('p').textContent = `Loading ${item.name}…`;
+
+            try {
+                const url = resolveModelUrl(item);
+                let sourceScene = modelCache.get(url);
+
+                if (!sourceScene) {
+                    const gltf = await gltfLoader.loadAsync(url);
+                    sourceScene = gltf.scene;
+                    modelCache.set(url, sourceScene);
+                }
+
+                model = sourceScene.clone(true);
+
+                const box = new THREE.Box3().setFromObject(model);
+                const center = box.getCenter(new THREE.Vector3());
+                model.position.sub(center);
+                const size = box.getSize(new THREE.Vector3());
+                const maxDim = Math.max(size.x, size.y, size.z) || 1;
+                model.scale.setScalar(1.6 / maxDim);
+                model.rotation.y = 0.3;
+
+                scene.add(model);
+                arLoadingEl.style.display = 'none';
+            } catch (err) {
+                console.error('Model load error:', err);
+                arLoadingEl.style.display = 'none';
+                arErrorEl.style.display = 'block';
+                arErrorMsgEl.textContent = `Could not load 3D model for ${item.name}.`;
+            }
+        }
+
+        function nextArItem() {
+            if (arItems.length === 0) return;
+            showArItem((currentArIndex + 1) % arItems.length);
+        }
+
+        function prevArItem() {
+            if (arItems.length === 0) return;
+            showArItem((currentArIndex - 1 + arItems.length) % arItems.length);
+        }
+
+        function renderDots() {
+            arDotsEl.innerHTML = arItems.map((_, i) =>
+                `<div class="ar-dot ${i === currentArIndex ? 'active' : ''}"></div>`
+            ).join('');
+        }
+
+        // Drag to rotate the current model
+        function enableDragRotate() {
+            let dragging = false;
+            let lastX = 0;
+
+            arCanvasEl.addEventListener('pointerdown', (e) => {
+                dragging = true;
+                lastX = e.clientX;
+            });
+            window.addEventListener('pointerup', () => { dragging = false; });
+            window.addEventListener('pointermove', (e) => {
+                if (!dragging || !model) return;
+                const dx = e.clientX - lastX;
+                lastX = e.clientX;
+                model.rotation.y += dx * 0.01;
+            });
+        }
+
+        // Swipe left/right to switch items
+        function enableSwipe() {
+            let startX = 0, startY = 0, tracking = false;
+
+            arCanvasEl.addEventListener('touchstart', (e) => {
+                if (e.touches.length !== 1) return;
+                startX = e.touches[0].clientX;
+                startY = e.touches[0].clientY;
+                tracking = true;
+            }, { passive: true });
+
+            arCanvasEl.addEventListener('touchend', (e) => {
+                if (!tracking) return;
+                tracking = false;
+                const endX = e.changedTouches[0].clientX;
+                const endY = e.changedTouches[0].clientY;
+                const dx = endX - startX;
+                const dy = endY - startY;
+                if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) {
+                    if (dx < 0) nextArItem(); else prevArItem();
+                }
+            }, { passive: true });
+        }
+
+        function closeArCarousel() {
+            carouselActive = false;
+            arCarouselEl.style.display = 'none';
+
+            if (animationId) { cancelAnimationFrame(animationId); animationId = null; }
+            window.removeEventListener('resize', onResize);
+
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(t => t.stop());
+                cameraStream = null;
+            }
+            arVideoEl.srcObject = null;
+
+            if (model && scene) { scene.remove(model); model = null; }
+            if (renderer) { renderer.dispose(); renderer = null; }
+            scene = null;
+            camera3d = null;
+        }
+
+        arCloseBtn.addEventListener('click', closeArCarousel);
+        arNextBtn.addEventListener('click', nextArItem);
+        arPrevBtn.addEventListener('click', prevArItem);
+        arRetryBtn.addEventListener('click', () => openArCarousel(currentArIndex));
+
+        document.addEventListener('keydown', (e) => {
+            if (arCarouselEl.style.display !== 'block') return;
+            if (e.key === 'Escape') closeArCarousel();
+            if (e.key === 'ArrowRight') nextArItem();
+            if (e.key === 'ArrowLeft') prevArItem();
+        });
+
+        // ---------- START ----------
+        loadMenu();
+    </script>
+</body>
+</html>
